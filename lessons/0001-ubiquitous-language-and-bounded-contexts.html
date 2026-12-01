@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 01: Ubiquitous Language &amp; Bounded Contexts — PageTurn DDD</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <nav class="course-nav" aria-label="Course navigation">
+    <span class="course-nav-brand">PageTurn · DDD in TypeScript</span>
+    <div class="course-nav-links">
+      <a href="./0001-ubiquitous-language-and-bounded-contexts.html" aria-current="page">Lesson 01</a>
+      <a href="./0002-value-objects.html">Lesson 02</a>
+      <a href="./0003-entities-and-identity.html">Lesson 03</a>
+      <a href="../reference/glossary.html">Glossary</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="lesson-header">
+      <div class="eyebrow">
+        <span>Lesson 01 · Strategic Design</span>
+        <span class="eyebrow-meta">~6 min</span>
+      </div>
+      <h1>Ubiquitous Language &amp; Bounded Contexts</h1>
+      <p class="subtitle">
+        Drawing clean model boundaries in TypeScript before writing a single Entity or Aggregate.
+      </p>
+    </header>
+
+    <section class="mission-box" aria-label="Mission connection">
+      <span class="box-label">Our Project &amp; Your Win Today</span>
+      <p>
+        To make DDD concrete without heavy infrastructure, we will build <strong>PageTurn</strong>—a simplified online bookstore written in plain TypeScript (no ORMs, no databases, no web frameworks).
+      </p>
+      <p style="margin-bottom: 0;">
+        <strong>Today's win:</strong> Spot <em>linguistic shifts</em> in business conversations and split a bloated shared TypeScript model into clean, independent <strong>Bounded Contexts</strong> that speak the domain's real <a href="../reference/glossary.html#ubiquitous-language">Ubiquitous Language</a>.
+      </p>
+    </section>
+
+    <section>
+      <h2>1. Ubiquitous Language: Killing the Translation Tax</h2>
+      <p>
+        Most software slows down because of a hidden translation layer. Domain experts say <em>"place an order"</em> or <em>"dispatch a shipment,"</em> while developers translate those ideas into generic database-speak like <code>setOrderState(id, 2)</code>. Every time you read or modify that code, you have to translate numbers and generic setters back into business meaning.
+        <a class="cite" href="https://martinfowler.com/bliki/UbiquitousLanguage.html" target="_blank" rel="noopener">Fowler: Ubiquitous Language</a>
+      </p>
+      <p>
+        In Domain-Driven Design, your TypeScript classes and method names <em>are</em> the shared language. Because code does not tolerate ambiguity, embedding exact domain verbs directly into your types forces everyone—engineers and stakeholders alike—to sharpen their understanding.
+        <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans: DDD Reference</a>
+      </p>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="bad-header">Before · Database-Speak</div>
+          <div class="code-block">
+            <pre><code>// Mental translation required:
+// What is status 2? What is flag 4?
+updateBookStatus(bookId, 2);
+setOrderState(orderId, 4);</code></pre>
+          </div>
+        </div>
+
+        <div class="compare-card">
+          <div class="good-header">After · Ubiquitous Language</div>
+          <div class="code-block">
+            <pre><code>// Reads like the domain expert speaks:
+order.place();
+shipment.dispatch(trackingNumber);</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Bounded Contexts: Why One Shared <code>Book</code> Interface Breaks</h2>
+      <p>
+        When teams first try to build a clean domain model, they often reach for a single, unified <code>Book</code> type in a <code>shared/</code> folder. It feels dry and tidy—until different parts of the business start pulling that type in opposite directions.
+        <a class="cite" href="https://martinfowler.com/bliki/BoundedContext.html" target="_blank" rel="noopener">Fowler: Bounded Context</a>
+      </p>
+
+      <div class="code-block">
+        <div class="code-label">src/shared/Book.ts — The "God Interface" Trap</div>
+        <pre><code>export interface Book {
+  sku: string;
+  // Catalog concerns
+  isbn: string;
+  title: string;
+  author: string;
+  synopsis: string;
+  coverUrl: string;
+  // Ordering concerns
+  unitPriceCents: number;
+  discountPercent: number;
+  // Shipping concerns
+  weightGrams: number;
+  fragile: boolean;
+  warehouseBin: string;
+}</code></pre>
+      </div>
+
+      <p>
+        Look closely at what happened: the word <strong>"Book"</strong> silently changed meaning three times. Changing how shipping calculates parcel weight now forces Catalog and Ordering code to touch (or mock) the exact same interface.
+      </p>
+      <p>
+        A <a href="../reference/glossary.html#bounded-context">Bounded Context</a> draws an explicit fence around each distinct model. Inside PageTurn, instead of one shared <code>Book</code>, we organize plain TypeScript folders by context—each with its own sharp name and only the fields it cares about:
+      </p>
+
+      <div class="compare-grid-3">
+        <div class="context-card">
+          <div class="context-header">Catalog Context</div>
+          <div class="code-block">
+            <div class="code-label">src/catalog/BookListing.ts</div>
+            <pre><code>export interface BookListing {
+  sku: string;
+  isbn: string;
+  title: string;
+  author: string;
+  synopsis: string;
+}</code></pre>
+          </div>
+          <div class="context-card-body">Cares about discovery and editorial metadata.</div>
+        </div>
+
+        <div class="context-card">
+          <div class="context-header">Ordering Context</div>
+          <div class="code-block">
+            <div class="code-label">src/ordering/LineItem.ts</div>
+            <pre><code>export interface LineItem {
+  sku: string;
+  unitPriceCents: number;
+  quantity: number;
+}</code></pre>
+          </div>
+          <div class="context-card-body">Cares about money, quantity, and purchase totals.</div>
+        </div>
+
+        <div class="context-card">
+          <div class="context-header">Shipping Context</div>
+          <div class="code-block">
+            <div class="code-label">src/shipping/ParcelItem.ts</div>
+            <pre><code>export interface ParcelItem {
+  sku: string;
+  weightGrams: number;
+  fragile: boolean;
+}</code></pre>
+          </div>
+          <div class="context-card-body">Cares about physical handling and box weight.</div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <span class="box-label">Key Rule of Thumb</span>
+        <p style="margin-bottom: 0;">
+          Sharing an ID (<code>sku: string</code>) across contexts is loose coupling. Sharing a single <code>Book</code> model across contexts is hidden entanglement.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Practice: Quick Check</h2>
+      <p>
+        Test your instincts on four concrete PageTurn scenarios. Pick an answer to get immediate feedback.
+      </p>
+
+      <div class="quiz">
+        <div class="quiz-question" data-answer="C">
+          <div class="quiz-prompt">
+            1. Your team builds PageTurn's Ordering and Shipping modules. A teammate suggests putting one shared <code>Book</code> interface in <code>src/shared/Book.ts</code> so both modules reuse it. What is the main DDD problem with this?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Interfaces can declare method signatures in TypeScript; the real issue is conceptual coupling between two distinct models.">
+              <span class="quiz-option-key">A.</span>
+              <span>Shared TypeScript interfaces cannot hold methods needed by domain rules.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Node and TypeScript import shared folders fine; the problem is domain model entanglement, not module resolution.">
+              <span class="quiz-option-key">B.</span>
+              <span>Putting types inside shared folders breaks standard Node module imports.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Correct! Ordering cares about price and quantity, while Shipping cares about weight and fragility. Merging them creates a brittle God Model.">
+              <span class="quiz-option-key">C.</span>
+              <span>Shipping and Ordering have distinct models that will silently conflict.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="DDD never requires inheritance hierarchies or abstract base classes; clean plain types work great.">
+              <span class="quiz-option-key">D.</span>
+              <span>Every TypeScript domain entity must always extend one abstract class.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="A">
+          <div class="quiz-prompt">
+            2. During a requirements chat, the warehouse manager says "we dispatch a shipment once a parcel is packed," while your codebase calls <code>setOrderFlag(id, 4)</code>. Which DDD principle is being violated?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Correct! Code should speak the domain's exact verbs and nouns (like shipment.dispatch()) instead of magic numbers and generic setters.">
+              <span class="quiz-option-key">A.</span>
+              <span>Ubiquitous Language, because our code hides real domain terms.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Bounded Contexts are about linguistic and model boundaries, not mandatory separate databases — and the issue here is naming/vocabulary.">
+              <span class="quiz-option-key">B.</span>
+              <span>Bounded Context, because warehouse data needs its own storage.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Aggregates protect business invariants, not naming conventions; using dispatch() fixes the Ubiquitous Language gap first.">
+              <span class="quiz-option-key">C.</span>
+              <span>Aggregate Root, because numeric flags require a storage layer.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Context Mapping describes relationships between contexts, and DDD explicitly avoids opaque raw status codes.">
+              <span class="quiz-option-key">D.</span>
+              <span>Context Mapping, because methods should always emit raw codes.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="D">
+          <div class="quiz-prompt">
+            3. What is the strongest signal during design discussions that you have just crossed into a new Bounded Context?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="File length is a code-organization concern, not a domain boundary signal.">
+              <span class="quiz-option-key">A.</span>
+              <span>A single TypeScript file exceeds three hundred source lines.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Deployment topology (microservices/containers) is orthogonal to Bounded Contexts; one simple TypeScript project can hold multiple contexts as folders.">
+              <span class="quiz-option-key">B.</span>
+              <span>Your team chooses to deploy one extra independent container.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Database joins are a persistence detail; Bounded Contexts come from language and meaning, not SQL schemas.">
+              <span class="quiz-option-key">C.</span>
+              <span>Your database query starts joining three extra lookup tables.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Correct! When 'Book' or 'Customer' means one thing to Sales and another to Shipping, that linguistic shift marks a Bounded Context boundary.">
+              <span class="quiz-option-key">D.</span>
+              <span>One familiar business word shifts into a different meaning.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="B">
+          <div class="quiz-prompt">
+            4. In PageTurn, <code>Catalog</code> owns <code>BookListing</code> (title, author, ISBN) and <code>Shipping</code> owns <code>ParcelItem</code> (sku, weightGrams). How should <code>Shipping</code> refer to a book from <code>Catalog</code>?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Directly importing another context's model tightly couples Shipping to Catalog's internal changes.">
+              <span class="quiz-option-key">A.</span>
+              <span>Import the full BookListing class directly from the Catalog folder.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Correct! Keeping a lightweight sku ID plus Shipping-specific fields (weightGrams, fragile) keeps both contexts independent and crisp.">
+              <span class="quiz-option-key">B.</span>
+              <span>Store only the SKU identifier alongside Shipping's own local fields.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Merging models across contexts recreates the exact God Model problem Bounded Contexts exist to prevent.">
+              <span class="quiz-option-key">C.</span>
+              <span>Merge BookListing and ParcelItem into one shared global core model.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Copying unrelated properties like synopsis pollutes Shipping's model with data it has no reason to know or maintain.">
+              <span class="quiz-option-key">D.</span>
+              <span>Copy every Catalog property like author and synopsis into Shipping.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-controls">
+          <span class="quiz-summary" aria-live="polite"></span>
+          <button type="button" class="quiz-reset">Reset Quiz</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Two-Minute Active Recall: Split "Customer"</h2>
+      <div class="recall-box">
+        <p>
+          In PageTurn, the word <strong>"Customer"</strong> also shifts meaning across contexts. Before clicking <em>Reveal</em>, sketch 2–3 TypeScript fields—and a better context-specific type name—for a Customer in <strong>Ordering</strong>, <strong>Shipping</strong>, and <strong>Support</strong>.
+        </p>
+        <button
+          type="button"
+          class="recall-toggle"
+          aria-expanded="false"
+          data-show-label="Reveal Worked Example"
+          data-hide-label="Hide Worked Example"
+        >
+          Reveal Worked Example
+        </button>
+
+        <div class="recall-answer" hidden>
+          <div class="compare-grid-3" style="margin-top: 0;">
+            <div class="context-card">
+              <div class="context-header">Ordering</div>
+              <div class="code-block">
+                <pre><code>export interface Buyer {
+  accountId: string;
+  billingCurrency: string;
+  creditLimitCents: number;
+}</code></pre>
+              </div>
+            </div>
+            <div class="context-card">
+              <div class="context-header">Shipping</div>
+              <div class="code-block">
+                <pre><code>export interface Recipient {
+  accountId: string;
+  streetAddress: string;
+  deliveryNotes?: string;
+}</code></pre>
+              </div>
+            </div>
+            <div class="context-card">
+              <div class="context-header">Support</div>
+              <div class="code-block">
+                <pre><code>export interface AccountHolder {
+  accountId: string;
+  contactEmail: string;
+  openTicketCount: number;
+}</code></pre>
+              </div>
+            </div>
+          </div>
+          <p style="margin-bottom: 0;">
+            <strong>Why rename the types?</strong> Naming them <code>Buyer</code>, <code>Recipient</code>, and <code>AccountHolder</code> (instead of calling all three <code>Customer</code>) sharpens the Ubiquitous Language even further—and <code>accountId</code> is the only glue connecting them.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="primary-source" aria-label="Recommended primary sources">
+      <span class="box-label">Recommended Primary Sources</span>
+      <ul>
+        <li>
+          <a href="https://martinfowler.com/bliki/BoundedContext.html" target="_blank" rel="noopener">Bounded Context</a> by Martin Fowler (~8 min read) — the clearest short essay on why unified enterprise models fail and how linguistic boundaries hold systems together.
+        </li>
+        <li>
+          <a href="https://martinfowler.com/bliki/UbiquitousLanguage.html" target="_blank" rel="noopener">Ubiquitous Language</a> by Martin Fowler (~4 min read) — why code and conversation must share one rigorous vocabulary.
+        </li>
+        <li>
+          <a href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Domain-Driven Design Reference (PDF)</a> by Eric Evans — keep this bookmarked for canonical definitions of every pattern we build.
+        </li>
+      </ul>
+    </section>
+
+    <section class="teacher-note" aria-label="What is next and teacher reminder">
+      <span class="box-label">What's Next &amp; Ask Your Teacher</span>
+      <p>
+        <strong>Next in Lesson 02:</strong> We will scaffold the actual plain TypeScript folders for <strong>PageTurn</strong> (<code>src/catalog/</code>, <code>src/ordering/</code>, <code>src/shipping/</code>) and implement our first tactical building block: <strong>Value Objects</strong> (<code>Money</code>, <code>Sku</code>, <code>Weight</code>) that make invalid states unrepresentable.
+      </p>
+      <p style="margin-bottom: 0;">
+        Got a question about anything here—or want to swap the bookstore example for a different real-world domain? Reply in the chat anytime; I'm your teacher and we can inspect, debate, or adjust every piece together.
+      </p>
+    </section>
+
+    <footer class="lesson-footer">
+      <span><a href="../reference/glossary.html">Open DDD Glossary</a></span>
+      <span><a href="./0002-value-objects.html">Next: Lesson 02 — Value Objects →</a></span>
+    </footer>
+  </main>
+</body>
+</html>

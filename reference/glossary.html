@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DDD Glossary — PageTurn Reference</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <nav class="course-nav" aria-label="Course navigation">
+    <span class="course-nav-brand">PageTurn · DDD in TypeScript</span>
+    <div class="course-nav-links">
+      <a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a>
+      <a href="../lessons/0002-value-objects.html">Lesson 02</a>
+      <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a>
+      <a href="./glossary.html" aria-current="page">Glossary</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="lesson-header">
+      <div class="eyebrow">
+        <span>Reference Document</span>
+        <span class="eyebrow-meta">Canonical Workspace Vocabulary</span>
+      </div>
+      <h1>Domain-Driven Design Glossary</h1>
+      <p class="subtitle">
+        Compressed definitions and TypeScript examples for our <strong>PageTurn</strong> bookstore project.
+      </p>
+    </header>
+
+    <div class="callout">
+      <span class="box-label">How to Use This Reference</span>
+      <p style="margin-bottom: 0;">
+        This glossary is the canonical vocabulary for all lessons in this workspace. It grows as we unlock new tactical and strategic patterns—next up: Value Objects, Entities, Aggregates, Domain Events, Repositories, and Context Mapping.
+      </p>
+    </div>
+
+    <section class="glossary-list" aria-label="Glossary terms">
+      <article class="glossary-entry" id="domain">
+        <div class="glossary-term">
+          <h2>Domain</h2>
+          <span class="glossary-tag">Foundation · <a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a></span>
+        </div>
+        <p>
+          The sphere of business knowledge, rules, and activity around which the software is built.
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans, DDD Reference</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> Selling books online—listing titles, taking customer orders, and packing/dispatching parcels.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="domain-model">
+        <div class="glossary-term">
+          <h2>Domain Model</h2>
+          <span class="glossary-tag">Foundation · <a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a></span>
+        </div>
+        <p>
+          A selective abstraction in code and conversation that captures the rules, nouns, and behaviors relevant to solving a specific business problem—not a mirror of database tables.
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans, DDD Reference</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> An <code>Order</code> class that enforces <code>place()</code> and <code>addLineItem()</code> rules rather than an ORM table wrapper.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="ubiquitous-language">
+        <div class="glossary-term">
+          <h2>Ubiquitous Language</h2>
+          <span class="glossary-tag">Strategic · <a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a></span>
+        </div>
+        <p>
+          A rigorous, shared vocabulary built by developers and domain experts together and embedded directly into conversations, diagrams, and code—eliminating mental translation.
+          <a class="cite" href="https://martinfowler.com/bliki/UbiquitousLanguage.html" target="_blank" rel="noopener">Fowler</a>
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> Writing <code>shipment.dispatch(trackingNumber)</code> instead of <code>updateOrderFlag(id, 4)</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="bounded-context">
+        <div class="glossary-term">
+          <h2>Bounded Context</h2>
+          <span class="glossary-tag">Strategic · <a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a></span>
+        </div>
+        <p>
+          An explicit boundary within which a single Domain Model and its Ubiquitous Language apply cleanly without contradiction. Across boundaries, the same word may mean different things and get its own independent model.
+          <a class="cite" href="https://martinfowler.com/bliki/BoundedContext.html" target="_blank" rel="noopener">Fowler</a>
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> Separate <code>src/catalog/</code>, <code>src/ordering/</code>, and <code>src/shipping/</code> modules linked only by <code>sku</code> IDs, with no shared <code>Book</code> God Interface.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="linguistic-shift">
+        <div class="glossary-term">
+          <h2>Context Boundary / Linguistic Shift</h2>
+          <span class="glossary-tag">Diagnostic · <a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a></span>
+        </div>
+        <p>
+          The primary signal that you have crossed from one Bounded Context into another: a familiar business noun (such as "Book" or "Customer") suddenly carries different attributes, rules, or meaning.
+          <a class="cite" href="https://martinfowler.com/bliki/BoundedContext.html" target="_blank" rel="noopener">Fowler</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> To Catalog, a book has an <code>isbn</code> and <code>synopsis</code>; to Ordering, it is a priced <code>LineItem</code>; to Shipping, it is a weighed <code>ParcelItem</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="value-object">
+        <div class="glossary-term">
+          <h2>Value Object</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0002-value-objects.html">Lesson 02</a></span>
+        </div>
+        <p>
+          A small, immutable object defined entirely by its attribute values rather than a unique ID; it self-validates its invariants on creation and has no independent lifecycle.
+          <a class="cite" href="https://martinfowler.com/bliki/ValueObject.html" target="_blank" rel="noopener">Fowler</a>
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Money.of(1999, "USD")</code>, <code>Sku.create("BK-1001")</code>, and <code>Weight.fromGrams(450)</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="primitive-obsession">
+        <div class="glossary-term">
+          <h2>Primitive Obsession</h2>
+          <span class="glossary-tag">Anti-Pattern · <a href="../lessons/0002-value-objects.html">Lesson 02</a></span>
+        </div>
+        <p>
+          Relying on raw <code>string</code> or <code>number</code> types for domain concepts (such as prices, weights, or SKUs), causing scattered validation and accidental argument swaps.
+          <a class="cite" href="https://martinfowler.com/bliki/ValueObject.html" target="_blank" rel="noopener">Fowler</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> Passing raw <code>(priceCents: number, weightGrams: number)</code> in the wrong order instead of distinct <code>Money</code> and <code>Weight</code> types.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="structural-equality">
+        <div class="glossary-term">
+          <h2>Structural Equality</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0002-value-objects.html">Lesson 02</a></span>
+        </div>
+        <p>
+          Treating two objects as equal when all of their values match, regardless of memory reference (<code>a.equals(b)</code> instead of <code>a === b</code>).
+          <a class="cite" href="https://martinfowler.com/bliki/ValueObject.html" target="_blank" rel="noopener">Fowler</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Money.of(500, "USD").equals(Money.of(500, "USD")) === true</code> even though <code>===</code> is <code>false</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="invariant">
+        <div class="glossary-term">
+          <h2>Invariant</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0002-value-objects.html">Lesson 02</a></span>
+        </div>
+        <p>
+          A business rule that must always hold true for a domain object to be valid, enforced at creation and across every state transition.
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans, DDD Reference</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Money</code> cannot hold negative or fractional cents, and <code>USD</code> cannot be added directly to <code>AUD</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="entity">
+        <div class="glossary-term">
+          <h2>Entity</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a></span>
+        </div>
+        <p>
+          A domain object defined by a continuous thread of identity through time and state changes, rather than by its current attribute values.
+          <a class="cite" href="https://martinfowler.com/bliki/EvansClassification.html" target="_blank" rel="noopener">Fowler</a>
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Shipment</code> (identified by <code>id</code>) and <code>BookListing</code> (identified by <code>Sku</code>).
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="identity">
+        <div class="glossary-term">
+          <h2>Identity</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a></span>
+        </div>
+        <p>
+          The stable, unique identifier that distinguishes one Entity from another across its lifecycle and across representations, even when mutable fields change.
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans, DDD Reference</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>BookListing.sku</code> (<code>BK-1001</code>) stays identical even after calling <code>listing.rename(...)</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="entity-lifecycle">
+        <div class="glossary-term">
+          <h2>Entity Lifecycle</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a></span>
+        </div>
+        <p>
+          The valid sequence of states an Entity transitions through from creation onward, guarded by expressive domain methods instead of public setters.
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans, DDD Reference</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Shipment</code> moves strictly <code>Preparing → Packed → Dispatched → Delivered</code> via <code>pack()</code>, <code>dispatch()</code>, and <code>markDelivered()</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="anemic-domain-model">
+        <div class="glossary-term">
+          <h2>Anemic Domain Model</h2>
+          <span class="glossary-tag">Anti-Pattern · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a></span>
+        </div>
+        <p>
+          An anti-pattern where domain classes are mere data bags with public getters and setters while all business rules and state guards live in procedural Service classes.
+          <a class="cite" href="https://martinfowler.com/bliki/AnemicDomainModel.html" target="_blank" rel="noopener">Fowler</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> Exposing <code>shipment.status = "Dispatched"</code> with logic in <code>ShipmentService</code> instead of guarding transitions inside <code>shipment.dispatch()</code>.
+        </div>
+      </article>
+    </section>
+
+    <footer class="lesson-footer">
+      <span><a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a> · <a href="../lessons/0002-value-objects.html">Lesson 02</a> · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a></span>
+      <span>PageTurn DDD Workspace · Printable Reference</span>
+    </footer>
+  </main>
+</body>
+</html>

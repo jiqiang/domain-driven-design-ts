@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 03: Entities &amp; Identity — PageTurn DDD</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <nav class="course-nav" aria-label="Course navigation">
+    <span class="course-nav-brand">PageTurn · DDD in TypeScript</span>
+    <div class="course-nav-links">
+      <a href="./0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a>
+      <a href="./0002-value-objects.html">Lesson 02</a>
+      <a href="./0003-entities-and-identity.html" aria-current="page">Lesson 03</a>
+      <a href="../reference/glossary.html">Glossary</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="lesson-header">
+      <div class="eyebrow">
+        <span>Lesson 03 · Tactical Design</span>
+        <span class="eyebrow-meta">~7 min</span>
+      </div>
+      <h1>Entities, Identity &amp; Rich Behavior</h1>
+      <p class="subtitle">
+        Modeling PageTurn objects with continuity through time, guarded lifecycles, and zero Anemic Domain Model bloat.
+      </p>
+    </header>
+
+    <section class="mission-box" aria-label="Mission connection">
+      <span class="box-label">Our Project &amp; Your Win Today</span>
+      <p>
+        Now that PageTurn has immutable Value Objects (<code>Sku</code>, <code>Isbn</code>, <code>Money</code>, <code>Weight</code>), we need domain objects that actually <em>change over time</em> while remaining the same thing—like a book listing being edited and published, or a parcel moving from packed to delivered.
+      </p>
+      <p style="margin-bottom: 0;">
+        <strong>Today's win:</strong> Build two rich <a href="../reference/glossary.html#entity">Entities</a>—<code>Shipment</code> and <code>BookListing</code>—with identity-based equality and guarded <a href="../reference/glossary.html#entity-lifecycle">lifecycle transitions</a> inside plain TypeScript.
+      </p>
+    </section>
+
+    <section>
+      <h2>1. Entity vs. Value Object: Continuity vs. Interchangeability</h2>
+      <p>
+        In Eric Evans' classification, a Value Object answers <em>"what is it?"</em> while an Entity answers <em>"who or which one is it?"</em>
+        <a class="cite" href="https://martinfowler.com/bliki/EvansClassification.html" target="_blank" rel="noopener">Fowler: Evans Classification</a>
+        An Entity carries a continuous thread of <a href="../reference/glossary.html#identity">identity</a> through time—even if every mutable field on it changes, it is still the same Entity.
+        <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans: DDD Reference</a>
+      </p>
+      <p>
+        Think of cash vs. packages: two <code>$20 USD</code> bills are completely interchangeable (Value Object). Two parcels weighing <code>650g</code> going to the same street are still <em>two distinct shipments</em> with separate tracking histories (Entity).
+      </p>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="context-header">Value Object (Lesson 02)</div>
+          <div class="code-block">
+            <pre><code>// Defined by attributes (Money, Weight, Isbn)
+// Immutable: Object.freeze(this)
+// Interchangeable when values match
+// equals(): compares all value fields
+// No ID and no lifecycle</code></pre>
+          </div>
+        </div>
+
+        <div class="compare-card">
+          <div class="context-header">Entity (Lesson 03)</div>
+          <div class="code-block">
+            <pre><code>// Defined by identity (Shipment, BookListing)
+// Mutable through guarded domain methods
+// Distinct even if all other fields match
+// equals(): compares stable ID only
+// Has a continuous lifecycle</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Avoiding the Anemic Domain Model</h2>
+      <p>
+        The most common DDD mistake in TypeScript is the <a href="../reference/glossary.html#anemic-domain-model">Anemic Domain Model</a>: creating classes that are just bags of public fields or getters/setters, while pushing every business check out into procedural <code>Service</code> files.
+        <a class="cite" href="https://martinfowler.com/bliki/AnemicDomainModel.html" target="_blank" rel="noopener">Fowler: Anemic Domain Model</a>
+      </p>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="bad-header">Before · Anemic Data Bag</div>
+          <div class="code-block">
+            <pre><code>// Anyone can skip Packing or leave
+// trackingNumber empty!
+shipment.status = "Delivered";
+shipment.trackingNumber = "";</code></pre>
+          </div>
+        </div>
+
+        <div class="compare-card">
+          <div class="good-header">After · Rich Entity Behavior</div>
+          <div class="code-block">
+            <pre><code>// Lifecycle rules live inside Shipment:
+shipment.pack(Weight.fromGrams(650));
+shipment.dispatch("TRK-98765");
+shipment.markDelivered();</code></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-label">src/shipping/Shipment.ts — Live in This Workspace</div>
+        <pre><code>import { Weight } from "./Weight.ts";
+
+export type ShipmentStatus = "Preparing" | "Packed" | "Dispatched" | "Delivered";
+
+export class Shipment {
+  readonly id: string;
+  readonly orderId: string;
+  private _status: ShipmentStatus;
+  private _weight: Weight | null;
+  private _trackingNumber: string | null;
+
+  private constructor(id: string, orderId: string) {
+    this.id = id;
+    this.orderId = orderId;
+    this._status = "Preparing";
+    this._weight = null;
+    this._trackingNumber = null;
+  }
+
+  static prepare(id: string, orderId: string): Shipment {
+    const cleanId = id.trim();
+    const cleanOrderId = orderId.trim();
+    if (!cleanId) throw new Error("Shipment id cannot be empty.");
+    if (!cleanOrderId) throw new Error("Shipment orderId cannot be empty.");
+    return new Shipment(cleanId, cleanOrderId);
+  }
+
+  pack(weight: Weight): void {
+    if (this._status !== "Preparing") {
+      throw new Error(`Cannot pack shipment ${this.id} while status is "${this._status}".`);
+    }
+    this._weight = weight;
+    this._status = "Packed";
+  }
+
+  dispatch(trackingNumber: string): void {
+    if (this._status !== "Packed") {
+      throw new Error(`Cannot dispatch shipment ${this.id} before it is packed.`);
+    }
+    const cleanTracking = trackingNumber.trim();
+    if (!cleanTracking) {
+      throw new Error("Tracking number cannot be empty when dispatching a shipment.");
+    }
+    this._trackingNumber = cleanTracking;
+    this._status = "Dispatched";
+  }
+
+  equals(other: Shipment): boolean {
+    return this.id === other.id;
+  }
+}</code></pre>
+      </div>
+
+      <p>
+        Notice how Entities and Value Objects work together: <a href="../src/shipping/Shipment.ts">src/shipping/Shipment.ts</a> holds a <code>Weight</code> Value Object and connects to Ordering solely by <code>orderId</code>, while <a href="../src/catalog/BookListing.ts">src/catalog/BookListing.ts</a> composes your <code>Sku</code> and <code>Isbn</code> Value Objects—using <code>Sku</code> as its identity! All Entity tests live in <a href="../src/entities.test.ts">src/entities.test.ts</a>.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Practice: Quick Check</h2>
+      <p>
+        Test your grasp of identity, lifecycle guards, and the Entity vs. Value Object distinction.
+      </p>
+
+      <div class="quiz">
+        <div class="quiz-question" data-answer="A">
+          <div class="quiz-prompt">
+            1. In PageTurn, two <code>BookListing</code> instances share SKU <code>BK-1001</code>, but one still has the old title <code>"DDD Intro"</code> while the updated one has <code>"Domain-Driven Design"</code>. Should <code>a.equals(b)</code> return <code>true</code> or <code>false</code>?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Correct! Entities have a continuous identity (Sku). Changing a mutable attribute like title does not turn it into a different BookListing.">
+              <span class="quiz-option-key">A.</span>
+              <span>True, because Entities match by identity rather than current fields.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Comparing every property is structural equality—that's for Value Objects, not Entities.">
+              <span class="quiz-option-key">B.</span>
+              <span>False, because every domain class must compare every stored property.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Editing a book's title updates the existing listing; its identity (BK-1001) remains continuous.">
+              <span class="quiz-option-key">C.</span>
+              <span>False, because changing any title always creates another book Entity.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="JavaScript/TypeScript never treats distinct class instances as equal automatically; we explicitly implement equals() using identity.">
+              <span class="quiz-option-key">D.</span>
+              <span>True, because TypeScript compares instances of the same class equally.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="C">
+          <div class="quiz-prompt">
+            2. A teammate writes <code>class Shipment { id: string; status: string; trackingNumber: string | null; }</code> with public mutable fields and puts all transition checks inside <code>ShipmentService.ts</code>. Which anti-pattern is this?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Numeric status codes are actually worse than string literal unions; the real issue here is stripping behavior out of the Entity.">
+              <span class="quiz-option-key">A.</span>
+              <span>Primitive Obsession, because status strings must use numeric codes.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Shipment belongs in Shipping, not Catalog; the flaw is separating data from behavior.">
+              <span class="quiz-option-key">B.</span>
+              <span>Context Collision, because Shipping rules belong in Catalog files.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Correct! Martin Fowler calls data-bag classes with procedural Service logic an Anemic Domain Model—it loses the core benefit of encapsulating invariants inside the Entity.">
+              <span class="quiz-option-key">C.</span>
+              <span>Anemic Domain Model, because our Entity lacks business behavior.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="A tracking number genuinely does not exist before dispatch, so null is accurate; the problem is exposing raw mutable fields without domain methods.">
+              <span class="quiz-option-key">D.</span>
+              <span>Broken Equality, because optional tracking numbers cannot be null.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="B">
+          <div class="quiz-prompt">
+            3. In PageTurn, you need to model a customer's <strong>Shipping Address</strong> (street, city, postal code) attached to a <code>Shipment</code>. If two shipments go to the exact same address, do you care which object instance they point to? Should <code>Address</code> be an Entity or a Value Object?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Inside Shipping, an address is defined purely by its street, city, and postal code—two identical addresses are interchangeable.">
+              <span class="quiz-option-key">A.</span>
+              <span>Entity, because every street address needs a unique identity.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Correct! When you only care about the attribute values and not a distinct lifecycle, model it as an immutable Value Object.">
+              <span class="quiz-option-key">B.</span>
+              <span>Value Object, because equal address values are freely swapped.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Attribute data types (strings, numbers, mixed formats) do not decide Entity vs. Value Object—identity and lifecycle do.">
+              <span class="quiz-option-key">C.</span>
+              <span>Entity, because postal codes contain both letters and numbers.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="You can always replace a Shipment's destination with a new Address Value Object (while still in Preparing); immutability means you replace the whole value instead of mutating it in place.">
+              <span class="quiz-option-key">D.</span>
+              <span>Value Object, because shipping addresses can never be replaced.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="D">
+          <div class="quiz-prompt">
+            4. Why does <code>Shipment</code> keep <code>_status</code> private and expose <code>pack()</code>, <code>dispatch()</code>, and <code>markDelivered()</code> instead of a public <code>setStatus(newStatus)</code> method?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="TypeScript allows assigning public union fields freely; keeping _status private is a deliberate encapsulation boundary.">
+              <span class="quiz-option-key">A.</span>
+              <span>TypeScript does not permit assigning string union fields directly.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="JSON serialization has nothing to do with setters; private fields protect business invariants in memory.">
+              <span class="quiz-option-key">B.</span>
+              <span>Public setters prevent Node from serializing objects into JSON.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Entities are intentionally mutable through their own methods; private fields restrict how state changes, not whether it can change.">
+              <span class="quiz-option-key">C.</span>
+              <span>Private fields automatically freeze an Entity against all changes.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Correct! Expressive methods like dispatch() encode Ubiquitous Language and guarantee a shipment can never jump straight from Preparing to Delivered.">
+              <span class="quiz-option-key">D.</span>
+              <span>Domain methods enforce lifecycle rules and block illegal states.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-controls">
+          <span class="quiz-summary" aria-live="polite"></span>
+          <button type="button" class="quiz-reset">Reset Quiz</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Hands-On Practice: Add <code>cancel()</code> to <code>Shipment</code></h2>
+      <div class="recall-box">
+        <p>
+          Extend PageTurn's <code>Shipment</code> (<a href="../src/shipping/Shipment.ts">src/shipping/Shipment.ts</a>) with a cancellation rule: a shipment can be cancelled <strong>only</strong> while <code>"Preparing"</code> or <code>"Packed"</code>—never after <code>"Dispatched"</code> or <code>"Delivered"</code>—and cancellation requires a non-empty reason. Sketch the updated <code>ShipmentStatus</code> union and <code>cancel(reason: string)</code> method (or implement it in the repo with tests in <a href="../src/entities.test.ts">src/entities.test.ts</a>!), then click <em>Reveal</em> to compare.
+        </p>
+        <button
+          type="button"
+          class="recall-toggle"
+          aria-expanded="false"
+          data-show-label="Reveal Worked Solution"
+          data-hide-label="Hide Worked Solution"
+        >
+          Reveal Worked Solution
+        </button>
+
+        <div class="recall-answer" hidden>
+          <div class="code-block">
+            <div class="code-label">src/shipping/Shipment.ts — Cancel Extension</div>
+            <pre><code>export type ShipmentStatus =
+  | "Preparing"
+  | "Packed"
+  | "Dispatched"
+  | "Delivered"
+  | "Cancelled";
+
+// Inside Shipment:
+private _cancellationReason: string | null = null;
+
+get cancellationReason(): string | null {
+  return this._cancellationReason;
+}
+
+cancel(reason: string): void {
+  if (this._status !== "Preparing" && this._status !== "Packed") {
+    throw new Error(
+      `Cannot cancel shipment ${this.id} once status is "${this._status}".`
+    );
+  }
+  const cleanReason = reason.trim();
+  if (!cleanReason) {
+    throw new Error("Cancellation reason cannot be empty.");
+  }
+  this._cancellationReason = cleanReason;
+  this._status = "Cancelled";
+}</code></pre>
+          </div>
+          <p style="margin-bottom: 0;">
+            Because <code>_status</code> becomes <code>"Cancelled"</code>, every other guard (<code>pack()</code>, <code>dispatch()</code>, <code>markDelivered()</code>) automatically blocks post-cancellation transitions too!
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="primary-source" aria-label="Recommended primary sources">
+      <span class="box-label">Recommended Primary Sources</span>
+      <ul>
+        <li>
+          <a href="https://martinfowler.com/bliki/EvansClassification.html" target="_blank" rel="noopener">Evans Classification</a> by Martin Fowler (~4 min read) — the crisp line separating Entities, Value Objects, and Services.
+        </li>
+        <li>
+          <a href="https://martinfowler.com/bliki/AnemicDomainModel.html" target="_blank" rel="noopener">Anemic Domain Model</a> by Martin Fowler (~6 min read) — why separating data from domain behavior cripples a domain model.
+        </li>
+        <li>
+          <a href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Domain-Driven Design Reference (PDF)</a> by Eric Evans — Entities section for canonical identity and lifecycle rules.
+        </li>
+      </ul>
+    </section>
+
+    <section class="teacher-note" aria-label="What is next and teacher reminder">
+      <span class="box-label">What's Next &amp; Ask Your Teacher</span>
+      <p>
+        <strong>Next in Lesson 04:</strong> <em>Aggregates &amp; Consistency Boundaries</em>—building PageTurn's <code>Order</code> (<code>src/ordering/Order.ts</code>) with child <code>LineItem</code>s, <code>Money</code> totals, and multi-object invariants (like preventing item edits after placement and rejecting empty orders).
+      </p>
+      <p style="margin-bottom: 0;">
+        Want me to review your <code>cancel()</code> implementation or test cases, or clarify when a concept should be an Entity vs. Value Object? Ask right here anytime!
+      </p>
+    </section>
+
+    <footer class="lesson-footer">
+      <span><a href="./0002-value-objects.html">← Lesson 02</a></span>
+      <span><a href="../reference/glossary.html">Open DDD Glossary →</a></span>
+    </footer>
+  </main>
+</body>
+</html>

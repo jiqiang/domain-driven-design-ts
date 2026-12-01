@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 02: Value Objects — PageTurn DDD</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <nav class="course-nav" aria-label="Course navigation">
+    <span class="course-nav-brand">PageTurn · DDD in TypeScript</span>
+    <div class="course-nav-links">
+      <a href="./0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a>
+      <a href="./0002-value-objects.html" aria-current="page">Lesson 02</a>
+      <a href="./0003-entities-and-identity.html">Lesson 03</a>
+      <a href="../reference/glossary.html">Glossary</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="lesson-header">
+      <div class="eyebrow">
+        <span>Lesson 02 · Tactical Design</span>
+        <span class="eyebrow-meta">~7 min</span>
+      </div>
+      <h1>Value Objects: Making Invalid States Unrepresentable</h1>
+      <p class="subtitle">
+        Replacing raw strings and numbers in PageTurn with small, immutable, self-validating domain types.
+      </p>
+    </header>
+
+    <section class="mission-box" aria-label="Mission connection">
+      <span class="box-label">Our Project &amp; Your Win Today</span>
+      <p>
+        Now that PageTurn's three Bounded Contexts are clear, we have scaffolded real plain TypeScript folders in this workspace—<code>src/catalog/</code>, <code>src/ordering/</code>, and <code>src/shipping/</code>—with zero frameworks and runnable unit tests (<code>npm test</code>).
+      </p>
+      <p style="margin-bottom: 0;">
+        <strong>Today's win:</strong> Eliminate <a href="../reference/glossary.html#primitive-obsession">Primitive Obsession</a> by building three immutable <a href="../reference/glossary.html#value-object">Value Objects</a>—<code>Sku</code>, <code>Money</code>, and <code>Weight</code>—each living inside the Bounded Context that owns its rules.
+      </p>
+    </section>
+
+    <section>
+      <h2>1. The Trap of Primitive Obsession</h2>
+      <p>
+        When everything is a raw <code>string</code> or <code>number</code>, TypeScript cannot protect your business rules. You can accidentally swap two numbers at a call site, pass negative prices, or silently add <code>USD</code> to <code>AUD</code>.
+      </p>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="bad-header">Before · Primitive Obsession</div>
+          <div class="code-block">
+            <pre><code>// Easy to swap arguments or pass -50!
+function quoteShipping(
+  weightGrams: number,
+  priceCents: number
+) { /* ... */ }
+
+quoteShipping(1999, 450); // Silent bug!</code></pre>
+          </div>
+        </div>
+
+        <div class="compare-card">
+          <div class="good-header">After · Domain Value Objects</div>
+          <div class="code-block">
+            <pre><code>// Compiler + invariants catch bugs early:
+const price = Money.of(1999, "USD");
+const weight = Weight.fromGrams(450);
+
+// Impossible to swap or pass negative cents!</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Four Rules of a Value Object in Plain TypeScript</h2>
+      <p>
+        Martin Fowler defines a Value Object as <em>"a small simple object, like money or a date range, whose equality isn't based on identity."</em>
+        <a class="cite" href="https://martinfowler.com/bliki/ValueObject.html" target="_blank" rel="noopener">Fowler: Value Object</a>
+        Eric Evans adds that Value Objects describe things by <em>what they are</em> rather than <em>who they are</em>—when you care only about the attributes, make it a Value Object.
+        <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans: DDD Reference</a>
+      </p>
+
+      <ol>
+        <li><strong>Self-Validating Invariants:</strong> Use a <code>private constructor</code> plus a static factory (<code>Money.of</code>, <code>Sku.create</code>, <code>Weight.fromGrams</code>) so an invalid value can never exist in memory.</li>
+        <li><strong>Immutability:</strong> Mark fields <code>readonly</code> and call <code>Object.freeze(this)</code>. Methods like <code>add()</code> return a brand-new instance instead of mutating in place.</li>
+        <li><strong>Structural Equality:</strong> Because JavaScript's <code>===</code> compares object references, implement <code>equals(other)</code> to compare underlying values.</li>
+        <li><strong>Domain Behavior:</strong> Put domain logic right on the type—<code>money.add(other)</code> refuses mismatched currencies, and <code>weight.isHeavyParcel()</code> speaks Shipping's Ubiquitous Language.</li>
+      </ol>
+
+      <div class="code-block">
+        <div class="code-label">src/ordering/Money.ts — Live in This Workspace</div>
+        <pre><code>export type Currency = "USD" | "AUD" | "EUR";
+
+export class Money {
+  readonly cents: number;
+  readonly currency: Currency;
+
+  private constructor(cents: number, currency: Currency) {
+    this.cents = cents;
+    this.currency = currency;
+    Object.freeze(this);
+  }
+
+  static of(cents: number, currency: Currency): Money {
+    if (!Number.isInteger(cents) || cents < 0) {
+      throw new Error(`Money cents must be a non-negative integer, got ${cents}.`);
+    }
+    return new Money(cents, currency);
+  }
+
+  add(other: Money): Money {
+    if (this.currency !== other.currency) {
+      throw new Error(
+        `Cannot add ${other.currency} to ${this.currency} without explicit conversion.`
+      );
+    }
+    return Money.of(this.cents + other.cents, this.currency);
+  }
+
+  equals(other: Money): boolean {
+    return this.cents === other.cents && this.currency === other.currency;
+  }
+}</code></pre>
+      </div>
+
+      <p>
+        Alongside <code>src/ordering/Money.ts</code>, open <a href="../src/catalog/Sku.ts">src/catalog/Sku.ts</a>, <a href="../src/shipping/Weight.ts">src/shipping/Weight.ts</a>, and <a href="../src/value-objects.test.ts">src/value-objects.test.ts</a> to see all three contexts in action. Notice that each Value Object lives strictly inside the context whose rules it models.
+      </p>
+
+      <div class="callout">
+        <span class="box-label">Why No Abstract <code>ValueObject&lt;T&gt;</code> Base Class?</span>
+        <p style="margin-bottom: 0;">
+          Many guides (such as Khalil Stemmler's TypeScript DDD series) wrap Value Objects in an <code>abstract class ValueObject&lt;T&gt;</code> using <code>JSON.stringify</code> for equality. For PageTurn, we skip that ceremony: plain, dependency-free classes with an explicit 3-line <code>equals()</code> are easier to read, strictly typed, and run natively in Node 22 with zero build tooling.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Practice: Quick Check</h2>
+      <p>
+        Lock in the core Value Object rules before writing your own. Choose an answer for immediate feedback.
+      </p>
+
+      <div class="quiz">
+        <div class="quiz-question" data-answer="B">
+          <div class="quiz-prompt">
+            1. In JavaScript and TypeScript, why do we write a custom <code>equals(other)</code> method on <code>Money</code> instead of relying on <code>a === b</code>?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Strict equality handles numbers fine on primitives; the problem is that class instances are compared by memory reference.">
+              <span class="quiz-option-key">A.</span>
+              <span>Strict equality only compares strings and skips numeric fields.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Correct! In JS/TS, Money.of(500, 'USD') === Money.of(500, 'USD') is false because they are different object references, so Value Objects define structural equality via equals().">
+              <span class="quiz-option-key">B.</span>
+              <span>Two distinct objects with matching values fail reference checks.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="TypeScript allows === between instances of the same class, but at runtime it only checks reference identity.">
+              <span class="quiz-option-key">C.</span>
+              <span>TypeScript rejects strict equality on custom readonly class types.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Entities use unique IDs for equality; Value Objects specifically have NO identity and are compared solely by their values.">
+              <span class="quiz-option-key">D.</span>
+              <span>Value Objects require unique IDs before comparing their values.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="D">
+          <div class="quiz-prompt">
+            2. Why should <code>price.add(tax)</code> return a new <code>Money</code> instance instead of mutating <code>this.cents</code> in place?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Private fields can be mutated freely in TypeScript unless marked readonly; immutability is a deliberate DDD modeling choice.">
+              <span class="quiz-option-key">A.</span>
+              <span>TypeScript throws errors whenever private class fields get updated.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Floating-point rounding comes from binary floats (which we avoid by using integer cents), not from mutation itself.">
+              <span class="quiz-option-key">B.</span>
+              <span>Mutating numbers in TypeScript causes silent decimal rounding bugs.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Every newly constructed Money still passes through Money.of(...) so invariants are always checked.">
+              <span class="quiz-option-key">C.</span>
+              <span>Returning new instances skips needing any domain validation rules.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Correct! If two line items share a Money reference and one mutates it in place, the other changes silently. Immutable Value Objects are always safe to share.">
+              <span class="quiz-option-key">D.</span>
+              <span>Immutability prevents hidden side effects when values get shared.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="A">
+          <div class="quiz-prompt">
+            3. Where should the rule "a parcel item's weight must be a positive whole number of grams" live in PageTurn?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Correct! Enforcing the invariant inside Weight.fromGrams() guarantees that any Weight instance anywhere in Shipping is already valid.">
+              <span class="quiz-option-key">A.</span>
+              <span>Inside Weight's factory method so invalid weights cannot exist.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Controller-only validation breaks the moment Shipping code is called from a CLI, test, event handler, or another entry point.">
+              <span class="quiz-option-key">B.</span>
+              <span>Inside the HTTP controller before saving any shipping records.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Scattering helper checks outside the type lets callers forget to invoke them and leaks Shipping rules into unrelated contexts.">
+              <span class="quiz-option-key">C.</span>
+              <span>Inside a shared utility helper imported across every context.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Database triggers catch bugs too late and tie domain rules to persistence infrastructure.">
+              <span class="quiz-option-key">D.</span>
+              <span>Inside a database trigger running right after inserting rows.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="C">
+          <div class="quiz-prompt">
+            4. Both Ordering and Shipping need to reference a book's SKU, while only Ordering needs <code>Money</code> and only Shipping needs <code>Weight</code>. Where should <code>Money</code> and <code>Weight</code> live?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Dumping context-specific Value Objects into a global folder slowly recreates cross-context coupling.">
+              <span class="quiz-option-key">A.</span>
+              <span>Keep Money and Weight together inside one shared domain folder.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Catalog does not own pricing math or parcel weights; importing across contexts tangles boundaries.">
+              <span class="quiz-option-key">B.</span>
+              <span>Put Money inside Catalog and import Weight directly from Catalog.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Correct! Each Value Object belongs inside the Bounded Context whose Ubiquitous Language defines its rules.">
+              <span class="quiz-option-key">C.</span>
+              <span>Keep Money inside Ordering and keep Weight inside Shipping only.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Using raw numbers brings back Primitive Obsession and loses currency/weight invariant guarantees.">
+              <span class="quiz-option-key">D.</span>
+              <span>Leave Money and Weight as primitive numbers inside every context.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-controls">
+          <span class="quiz-summary" aria-live="polite"></span>
+          <button type="button" class="quiz-reset">Reset Quiz</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Hands-On Practice: Build <code>Isbn</code></h2>
+      <div class="recall-box">
+        <p>
+          Try writing a 15-line Value Object <code>Isbn</code> for PageTurn's <strong>Catalog</strong> context (<code>src/catalog/Isbn.ts</code>): accept an ISBN-13 string with hyphens or spaces, strip hyphens and spaces, reject anything that isn't exactly 13 digits, freeze it, and provide <code>equals()</code>.
+        </p>
+        <p style="font-size: 0.92rem; color: var(--ink-muted);">
+          Tip: If you create <code>src/catalog/Isbn.ts</code> in the repo and add a test to <code>src/value-objects.test.ts</code>, you can run <code>npm test</code> and share your code with me in chat for review!
+        </p>
+        <button
+          type="button"
+          class="recall-toggle"
+          aria-expanded="false"
+          data-show-label="Reveal Worked Solution"
+          data-hide-label="Hide Worked Solution"
+        >
+          Reveal Worked Solution
+        </button>
+
+        <div class="recall-answer" hidden>
+          <div class="code-block">
+            <div class="code-label">src/catalog/Isbn.ts — Worked Example</div>
+            <pre><code>export class Isbn {
+  readonly value: string;
+
+  private constructor(value: string) {
+    this.value = value;
+    Object.freeze(this);
+  }
+
+  static create(raw: string): Isbn {
+    const digits = raw.replace(/[\s-]+/g, "");
+    if (!/^\d{13}$/.test(digits)) {
+      throw new Error(`Invalid ISBN-13 "${raw}". Expected 13 digits.`);
+    }
+    return new Isbn(digits);
+  }
+
+  equals(other: Isbn): boolean {
+    return this.value === other.value;
+  }
+}</code></pre>
+          </div>
+          <p style="margin-bottom: 0;">
+            Notice how normalizing inside <code>Isbn.create()</code> guarantees <code>Isbn.create("978-0-321-12521-7").equals(Isbn.create("9780321125217"))</code> is <code>true</code>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="primary-source" aria-label="Recommended primary sources">
+      <span class="box-label">Recommended Primary Sources</span>
+      <ul>
+        <li>
+          <a href="https://martinfowler.com/bliki/ValueObject.html" target="_blank" rel="noopener">Value Object</a> by Martin Fowler (~5 min read) — why equality by value and immutability are essential in languages like JavaScript and TypeScript.
+        </li>
+        <li>
+          <a href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Domain-Driven Design Reference (PDF)</a> by Eric Evans — Value Objects section for the canonical definition.
+        </li>
+        <li>
+          <a href="https://khalilstemmler.com/" target="_blank" rel="noopener">DDD with TypeScript</a> by Khalil Stemmler — optional deeper dive into OOP <code>ValueObject&lt;T&gt;</code> patterns to contrast with our minimal approach.
+        </li>
+      </ul>
+    </section>
+
+    <section class="teacher-note" aria-label="What is next and teacher reminder">
+      <span class="box-label">What's Next &amp; Ask Your Teacher</span>
+      <p>
+        <strong>Next in Lesson 03:</strong> <em>Entities &amp; Identity</em>—contrasting <code>Money</code> (Value Object, interchangeable when amounts match) with <code>Order</code> and <code>Shipment</code> (Entities with a persistent ID, lifecycle, and state transitions like <code>order.place()</code>).
+      </p>
+      <p style="margin-bottom: 0;">
+        Got a question about Value Objects, or want me to review your <code>Isbn</code> implementation? Ask right in the chat anytime—I'm your teacher and happy to walk through any detail.
+      </p>
+    </section>
+
+    <footer class="lesson-footer">
+      <span><a href="./0001-ubiquitous-language-and-bounded-contexts.html">← Lesson 01</a> · <a href="../reference/glossary.html">Glossary</a></span>
+      <span><a href="./0003-entities-and-identity.html">Next: Lesson 03 — Entities &amp; Identity →</a></span>
+    </footer>
+  </main>
+</body>
+</html>
