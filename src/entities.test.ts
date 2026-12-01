@@ -51,6 +51,31 @@ describe("PageTurn Entities", () => {
       assert.throws(() => shipment.pack(Weight.fromGrams(450)), /while status is "Packed"/);
       assert.throws(() => shipment.dispatch("  "), /Tracking number cannot be empty/);
     });
+
+    it("cancels shipments with a reason", () => {
+      const shipment = Shipment.prepare("SHP-102", "ORD-502");
+      shipment.cancel("Customer request");
+      assert.equal(shipment.status, "Cancelled");
+      assert.equal(shipment.cancellationReason, "Customer request");
+    });
+
+    it("rejects cancellation without a reason", () => {
+      const shipment = Shipment.prepare("SHP-103", "ORD-503");
+      assert.throws(() => shipment.cancel(" "), /Cancellation reason cannot be empty/);
+    });
+
+    it("rejects cancellation after shipment is dispatched or delivered", () => {
+      const shipment = Shipment.prepare("SHP-104", "ORD-504");
+      shipment.pack(Weight.fromGrams(500));
+      shipment.dispatch("TRK-222");
+      assert.throws(() => shipment.cancel("Customer request"), /after it is delivered or dispatched/);
+
+      const deliveredShipment = Shipment.prepare("SHP-105", "ORD-505");
+      deliveredShipment.pack(Weight.fromGrams(500));
+      deliveredShipment.dispatch("TRK-333");
+      deliveredShipment.markDelivered();
+      assert.throws(() => deliveredShipment.cancel("Customer request"), /after it is delivered or dispatched/);
+    });
   });
 
   describe("BookListing (Catalog)", () => {

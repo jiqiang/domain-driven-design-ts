@@ -14,6 +14,8 @@
   Concise distinction between Entities, Value Objects, and Services from Eric Evans' book. Use for: deciding whether a concept should be an Entity or a Value Object.
 - [Article: "Anemic Domain Model" by Martin Fowler](https://martinfowler.com/bliki/AnemicDomainModel.html)
   Why objects that are mere bags of getters/setters with logic pulled into Services defeat the point of DDD. Use for: keeping domain behavior inside Entities.
+- [Article: "DDD Aggregate" by Martin Fowler](https://martinfowler.com/bliki/DDD_Aggregate.html)
+  Concise definition of Aggregates, Aggregate Roots, and treating a cluster of objects (like Order and LineItems) as a single consistency unit. Use for: Lesson 04 and Aggregate Root boundaries.
 - [Essay Series: "Effective Aggregate Design" by Vaughn Vernon](https://www.dddcommunity.org/library/vernon_2011/)
   Classic 3-part guide to the four rules of Aggregate boundaries and invariants. Use for: designing small, consistent Aggregates in later lessons.
 - [Guide & Repo: DDD with TypeScript by Khalil Stemmler](https://khalilstemmler.com/) ([GitHub: stemmlerjs/ddd-forum](https://github.com/stemmlerjs/ddd-forum))

@@ -1,6 +1,6 @@
 import { Weight } from "./Weight.ts";
 
-export type ShipmentStatus = "Preparing" | "Packed" | "Dispatched" | "Delivered";
+export type ShipmentStatus = "Preparing" | "Packed" | "Dispatched" | "Delivered" | "Cancelled";
 
 /**
  * Entity representing a physical parcel shipment in the Shipping context.
@@ -12,6 +12,7 @@ export class Shipment {
   private _status: ShipmentStatus;
   private _weight: Weight | null;
   private _trackingNumber: string | null;
+  private _cancellationReason: string | null;
 
   private constructor(id: string, orderId: string) {
     this.id = id;
@@ -19,6 +20,7 @@ export class Shipment {
     this._status = "Preparing";
     this._weight = null;
     this._trackingNumber = null;
+    this._cancellationReason = null;
   }
 
   static prepare(id: string, orderId: string): Shipment {
@@ -43,6 +45,10 @@ export class Shipment {
 
   get trackingNumber(): string | null {
     return this._trackingNumber;
+  }
+
+  get cancellationReason(): string | null {
+    return this._cancellationReason;
   }
 
   pack(weight: Weight): void {
@@ -72,6 +78,18 @@ export class Shipment {
       );
     }
     this._status = "Delivered";
+  }
+
+  cancel(reason: string): void {
+    if (this._status !== "Preparing" && this._status !== "Packed") {
+      throw new Error(`Cannot cancel shipment ${this.id} after it is delivered or dispatched.`);
+    }
+    const cleanReason = reason.trim();
+    if (!cleanReason) {
+      throw new Error("Cancellation reason cannot be empty.");
+    }
+    this._cancellationReason = cleanReason;
+    this._status = "Cancelled";
   }
 
   equals(other: Shipment): boolean {

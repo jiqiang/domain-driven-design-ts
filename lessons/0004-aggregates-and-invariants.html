@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 04: Aggregates &amp; Consistency Boundaries — PageTurn DDD</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <nav class="course-nav" aria-label="Course navigation">
+    <span class="course-nav-brand">PageTurn · DDD in TypeScript</span>
+    <div class="course-nav-links">
+      <a href="./0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a>
+      <a href="./0002-value-objects.html">Lesson 02</a>
+      <a href="./0003-entities-and-identity.html">Lesson 03</a>
+      <a href="./0004-aggregates-and-invariants.html" aria-current="page">Lesson 04</a>
+      <a href="../reference/glossary.html">Glossary</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="lesson-header">
+      <div class="eyebrow">
+        <span>Lesson 04 · Tactical Design</span>
+        <span class="eyebrow-meta">~7 min</span>
+      </div>
+      <h1>Aggregates &amp; Consistency Boundaries</h1>
+      <p class="subtitle">
+        Protecting multi-object business invariants through an Aggregate Root—while keeping PageTurn's Ordering model small and decoupled.
+      </p>
+    </header>
+
+    <section class="mission-box" aria-label="Mission connection">
+      <span class="box-label">Our Project &amp; Your Win Today</span>
+      <p>
+        In Lesson 03, single Entities like <code>Shipment</code> and <code>BookListing</code> guarded their own lifecycles. But real domains have rules spanning <em>multiple objects at once</em>: a PageTurn <code>Order</code> cannot be placed empty, cannot mix currencies across its <code>LineItem</code>s, and cannot have items edited once placed.
+      </p>
+      <p style="margin-bottom: 0;">
+        <strong>Today's win:</strong> Build PageTurn's <code>Order</code> <a href="../reference/glossary.html#aggregate">Aggregate</a> (<a href="../src/ordering/Order.ts">src/ordering/Order.ts</a> + <a href="../src/ordering/LineItem.ts">src/ordering/LineItem.ts</a>) so every multi-object <a href="../reference/glossary.html#invariant">invariant</a> is impossible to bypass.
+      </p>
+    </section>
+
+    <section>
+      <h2>1. Why Entities Alone Are Not Enough</h2>
+      <p>
+        A DDD <a href="../reference/glossary.html#aggregate">Aggregate</a> is a cluster of domain objects treated as a single unit for data changes, with one designated Entity—the <a href="../reference/glossary.html#aggregate-root">Aggregate Root</a>—acting as the only public entry point.
+        <a class="cite" href="https://martinfowler.com/bliki/DDD_Aggregate.html" target="_blank" rel="noopener">Fowler: DDD Aggregate</a>
+        <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans: DDD Reference</a>
+      </p>
+      <p>
+        No single <code>LineItem</code> can know whether the whole <code>Order</code> is already <code>"Placed"</code>, whether another item uses a different currency, or whether the order is empty. Only the <code>Order</code> Root sees the entire cluster at once—so all mutations must flow through <code>Order</code>.
+      </p>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="bad-header">Before · Leaky Object Graph</div>
+          <div class="code-block">
+            <pre><code>// Bypassing the Root breaks invariants:
+order.items.push(audLineItem);
+order.items[0].quantity = 999;
+
+// Coupled across Aggregates &amp; Contexts:
+order.customer.billingAddress = ...;
+order.items[0].bookListing.archive();</code></pre>
+          </div>
+        </div>
+
+        <div class="compare-card">
+          <div class="good-header">After · Guarded Aggregate Root</div>
+          <div class="code-block">
+            <pre><code>// Every change goes through Order:
+order.addItem("BK-1001", price, 2);
+order.removeItem("BK-1001");
+order.place();
+
+// Read-only snapshot + ID references:
+// order.customerId, lineItem.sku</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Vernon's Four Rules of Effective Aggregate Design</h2>
+      <p>
+        Vaughn Vernon's classic guide distills Aggregate design into four practical rules that stop Aggregates from turning into bloated "God graphs":
+        <a class="cite" href="https://www.dddcommunity.org/library/vernon_2011/" target="_blank" rel="noopener">Vernon: Effective Aggregate Design</a>
+      </p>
+      <ol>
+        <li><strong>Protect true invariants inside a <a href="../reference/glossary.html#consistency-boundary">Consistency Boundary</a>:</strong> Group objects together only when a business rule requires them to change atomically (like <code>Order</code> + <code>LineItem</code>).</li>
+        <li><strong>Design small Aggregates:</strong> Prefer a Root plus immutable Value Objects (like <code>LineItem</code> and <code>Money</code>) over deep trees of mutable child Entities.</li>
+        <li><strong><a href="../reference/glossary.html#reference-by-identity">Reference other Aggregates by identity</a>:</strong> Store <code>customerId: string</code> and <code>sku: string</code>—never embed a live <code>Customer</code> or <code>BookListing</code> object inside <code>Order</code>.</li>
+        <li><strong>Use eventual consistency across Aggregates:</strong> Placing an <code>Order</code> should not directly construct or mutate a <code>Shipment</code> in the same transaction; we will coordinate them with Domain Events in Lesson 05.</li>
+      </ol>
+
+      <div class="code-block">
+        <div class="code-label">src/ordering/Order.ts — Live in This Workspace</div>
+        <pre><code>export class Order {
+  readonly id: string;
+  readonly customerId: string;   // Rule 3: Reference by ID only
+  readonly currency: Currency;
+  private _status: OrderStatus;
+  private readonly _items: Map&lt;string, LineItem&gt;;
+
+  get items(): readonly LineItem[] {
+    // Frozen snapshot blocks external .push() / mutation
+    return Object.freeze(Array.from(this._items.values()));
+  }
+
+  get total(): Money {
+    let sum = Money.zero(this.currency);
+    for (const item of this._items.values()) {
+      sum = sum.add(item.subtotal());
+    }
+    return sum;
+  }
+
+  addItem(sku: string, unitPrice: Money, quantity: number): void {
+    this.ensureDraft("add items to");
+    if (unitPrice.currency !== this.currency) {
+      throw new Error(`Cannot add ${unitPrice.currency} item to ${this.currency} order ${this.id}.`);
+    }
+    const incoming = LineItem.create(sku, unitPrice, quantity);
+    const existing = this._items.get(incoming.sku);
+    if (existing) {
+      if (!existing.unitPrice.equals(incoming.unitPrice)) {
+        throw new Error(`Unit price mismatch for SKU ${incoming.sku} in order ${this.id}.`);
+      }
+      this._items.set(incoming.sku, existing.withQuantity(existing.quantity + incoming.quantity));
+    } else {
+      this._items.set(incoming.sku, incoming);
+    }
+  }
+
+  place(): void {
+    this.ensureDraft("place");
+    if (this._items.size === 0) {
+      throw new Error(`Cannot place empty order ${this.id}.`);
+    }
+    this._status = "Placed";
+  }
+}</code></pre>
+      </div>
+
+      <p>
+        Explore the full implementation in <a href="../src/ordering/LineItem.ts">src/ordering/LineItem.ts</a> and <a href="../src/ordering/Order.ts">src/ordering/Order.ts</a>, plus its passing unit tests in <a href="../src/aggregates.test.ts">src/aggregates.test.ts</a>. Notice that <code>Order.total</code> is derived on the fly from <code>_items</code>—eliminating stale cached totals completely.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Practice: Quick Check</h2>
+      <p>
+        Test your grasp of Aggregate Roots, consistency boundaries, and identity references.
+      </p>
+
+      <div class="quiz">
+        <div class="quiz-question" data-answer="B">
+          <div class="quiz-prompt">
+            1. Why does <code>Order.items</code> return <code>Object.freeze(Array.from(this._items.values()))</code> instead of exposing the internal array or <code>Map</code> directly?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="TypeScript arrays can hold any class instance without freezing; we freeze the snapshot to guard the Aggregate boundary.">
+              <span class="quiz-option-key">A.</span>
+              <span>Because TypeScript arrays cannot store class instances without freezing them.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Correct! If callers could push or edit items directly, they could slip a mismatched currency or post-placement edit past Order.">
+              <span class="quiz-option-key">B.</span>
+              <span>Because external mutations would bypass invariants enforced by the Root.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Serialization is a separate concern; the real reason is preventing callers from mutating Order's private state.">
+              <span class="quiz-option-key">C.</span>
+              <span>Because JavaScript Maps cannot be serialized unless copied into arrays.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Callers are welcome to read Order's items—they just cannot mutate the collection without going through Order's methods.">
+              <span class="quiz-option-key">D.</span>
+              <span>Because Aggregates must forbid callers from reading any child items.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="D">
+          <div class="quiz-prompt">
+            2. In PageTurn, <code>Order</code> stores <code>customerId: string</code> and <code>LineItem</code> stores <code>sku: string</code> instead of holding direct <code>Customer</code> and <code>BookListing</code> object references. Which Aggregate design rule does this follow?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Merging everything into one huge graph is the exact anti-pattern Vernon warns against—it causes coupling and contention.">
+              <span class="quiz-option-key">A.</span>
+              <span>Merge every related Entity into one large Aggregate graph.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Prefer immutable Value Objects inside Aggregates when possible; this rule is specifically about linking separate Aggregates.">
+              <span class="quiz-option-key">B.</span>
+              <span>Replace every Value Object with a mutable child Entity.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Bounded Contexts intentionally avoid a single global model; referencing by ID keeps contexts cleanly separated.">
+              <span class="quiz-option-key">C.</span>
+              <span>Share one global domain model across all Bounded Contexts.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Correct! Referencing other Aggregates by ID keeps Order small, prevents cross-boundary traversal, and respects Bounded Context lines.">
+              <span class="quiz-option-key">D.</span>
+              <span>Keep Aggregates small and link other Aggregates by identity.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="A">
+          <div class="quiz-prompt">
+            3. PageTurn introduces a business rule: <em>"An Order cannot contain more than 20 total books across all LineItems."</em> Where should this invariant be enforced?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Correct! A cross-item cap is a true multi-object invariant—only the Order Aggregate Root can sum quantities across all LineItems.">
+              <span class="quiz-option-key">A.</span>
+              <span>Inside Order, because only the Root sees every LineItem.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="A single LineItem only knows its own quantity, so two items of 15 books each would slip right past it.">
+              <span class="quiz-option-key">B.</span>
+              <span>Inside LineItem, because each item tracks its own quantity.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="BookListing lives in the Catalog context and knows nothing about a customer's shopping cart or order lines.">
+              <span class="quiz-option-key">C.</span>
+              <span>Inside BookListing, because Catalog owns every book in stock.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Money only represents currency amounts; it has no awareness of book counts or order lines.">
+              <span class="quiz-option-key">D.</span>
+              <span>Inside Money, because order totals reflect the item count.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="C">
+          <div class="quiz-prompt">
+            4. When a customer places an <code>Order</code> in Ordering, a <code>Shipment</code> must also be prepared in Shipping. Should <code>Order</code> embed <code>Shipment</code> inside the same Aggregate so both update in one transaction?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Grouping unrelated lifecycles into one Aggregate breaks Bounded Context boundaries and creates oversized transactional locks.">
+              <span class="quiz-option-key">A.</span>
+              <span>Yes, because every related workflow belongs inside one single Aggregate.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Shipment already references Order via orderId: string—no direct object embedding is needed.">
+              <span class="quiz-option-key">B.</span>
+              <span>Yes, because Shipping cannot reference an Order by its orderId.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Correct! Order and Shipment are separate Aggregates in separate Bounded Contexts; we coordinate them with eventual consistency and Domain Events.">
+              <span class="quiz-option-key">C.</span>
+              <span>No, because separate Aggregates stay independent and coordinate via events.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Each context has its own Value Objects (like Money in Ordering and Weight in Shipping), and that's unrelated to embedding Shipment.">
+              <span class="quiz-option-key">D.</span>
+              <span>No, because Value Objects cannot exist inside two different contexts.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-controls">
+          <span class="quiz-summary" aria-live="polite"></span>
+          <button type="button" class="quiz-reset">Reset Quiz</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Hands-On Practice: Enforce a Multi-Object Cap on <code>Order</code></h2>
+      <div class="recall-box">
+        <p>
+          Add a true multi-object invariant to PageTurn's <code>Order</code> (<a href="../src/ordering/Order.ts">src/ordering/Order.ts</a>): an order may contain <strong>at most 20 total books</strong> across all <code>LineItem</code>s (<code>MAX_TOTAL_QUANTITY = 20</code>). Make sure adding a new SKU <em>or</em> increasing an existing SKU's quantity both enforce the cap, and write boundary tests (20 allowed, 21 rejected) in <a href="../src/aggregates.test.ts">src/aggregates.test.ts</a>. Sketch or code it first, then click <em>Reveal</em> to compare.
+        </p>
+        <button
+          type="button"
+          class="recall-toggle"
+          aria-expanded="false"
+          data-show-label="Reveal Worked Solution"
+          data-hide-label="Hide Worked Solution"
+        >
+          Reveal Worked Solution
+        </button>
+
+        <div class="recall-answer" hidden>
+          <div class="code-block">
+            <div class="code-label">src/ordering/Order.ts — Max Total Quantity Invariant</div>
+            <pre><code>export class Order {
+  static readonly MAX_TOTAL_QUANTITY = 20;
+
+  // Inside addItem(sku: string, unitPrice: Money, quantity: number): void
+  // Right after LineItem.create(sku, unitPrice, quantity):
+  if (this.totalQuantity + incoming.quantity &gt; Order.MAX_TOTAL_QUANTITY) {
+    throw new Error(
+      `Order ${this.id} cannot exceed ${Order.MAX_TOTAL_QUANTITY} total books.`
+    );
+  }</code></pre>
+          </div>
+          <p style="margin-bottom: 0;">
+            Notice how clean that is: checking <code>this.totalQuantity + incoming.quantity &gt; Order.MAX_TOTAL_QUANTITY</code> before mutating <code>this._items</code> handles both brand-new SKUs and merged quantities atomically, leaving the Aggregate completely untouched if the rule fails.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="primary-source" aria-label="Recommended primary sources">
+      <span class="box-label">Recommended Primary Sources</span>
+      <ul>
+        <li>
+          <a href="https://martinfowler.com/bliki/DDD_Aggregate.html" target="_blank" rel="noopener">DDD Aggregate</a> by Martin Fowler (~3 min read) — the crisp canonical definition using <code>Order</code> and <code>LineItem</code>.
+        </li>
+        <li>
+          <a href="https://www.dddcommunity.org/library/vernon_2011/" target="_blank" rel="noopener">Effective Aggregate Design (3-Part Series)</a> by Vaughn Vernon — the definitive deep dive into the four rules of Aggregate boundaries.
+        </li>
+        <li>
+          <a href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Domain-Driven Design Reference (PDF)</a> by Eric Evans — Aggregates section for the original pattern definition.
+        </li>
+      </ul>
+    </section>
+
+    <section class="teacher-note" aria-label="What is next and teacher reminder">
+      <span class="box-label">What's Next &amp; Ask Your Teacher</span>
+      <p>
+        <strong>Next in Lesson 05:</strong> <em>Domain Events &amp; Cross-Context Coordination</em>—recording an <code>OrderPlaced</code> event inside <code>Order.place()</code> so Shipping can prepare a <code>Shipment</code> without Ordering ever importing Shipping!
+      </p>
+      <p style="margin-bottom: 0;">
+        Want me to review your <code>MAX_TOTAL_QUANTITY</code> implementation and tests, or talk through how to decide where an Aggregate boundary belongs in your own projects? Ask right here anytime!
+      </p>
+    </section>
+
+    <footer class="lesson-footer">
+      <span><a href="./0003-entities-and-identity.html">← Lesson 03</a></span>
+      <span><a href="../reference/glossary.html">Open DDD Glossary →</a></span>
+    </footer>
+  </main>
+</body>
+</html>

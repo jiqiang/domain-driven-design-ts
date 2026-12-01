@@ -13,6 +13,7 @@
       <a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a>
       <a href="../lessons/0002-value-objects.html">Lesson 02</a>
       <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a>
+      <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a>
       <a href="./glossary.html" aria-current="page">Glossary</a>
     </div>
   </nav>
@@ -222,10 +223,68 @@
           <strong>PageTurn example:</strong> Exposing <code>shipment.status = "Dispatched"</code> with logic in <code>ShipmentService</code> instead of guarding transitions inside <code>shipment.dispatch()</code>.
         </div>
       </article>
+
+      <article class="glossary-entry" id="aggregate">
+        <div class="glossary-term">
+          <h2>Aggregate</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a></span>
+        </div>
+        <p>
+          A cluster of associated Entities and Value Objects treated as a single unit for data changes, persistence, and transactional consistency.
+          <a class="cite" href="https://martinfowler.com/bliki/DDD_Aggregate.html" target="_blank" rel="noopener">Fowler</a>
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Order</code> together with its child <code>LineItem</code>s and <code>Money</code> totals in <code>src/ordering/</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="aggregate-root">
+        <div class="glossary-term">
+          <h2>Aggregate Root</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a></span>
+        </div>
+        <p>
+          The single designated Entity inside an Aggregate that serves as its only public entry point. External code may reference only the Root, which guards all invariants across its child objects.
+          <a class="cite" href="https://martinfowler.com/bliki/DDD_Aggregate.html" target="_blank" rel="noopener">Fowler</a>
+          <a class="cite" href="https://www.dddcommunity.org/library/vernon_2011/" target="_blank" rel="noopener">Vernon</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> Callers modify items only via <code>order.addItem(...)</code> and <code>order.removeItem(...)</code>—never by mutating <code>order.items</code> directly.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="consistency-boundary">
+        <div class="glossary-term">
+          <h2>Consistency Boundary</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a></span>
+        </div>
+        <p>
+          The transactional perimeter of an Aggregate within which business invariants must hold immediately after every operation. Rules spanning separate Aggregates use eventual consistency instead.
+          <a class="cite" href="https://www.dddcommunity.org/library/vernon_2011/" target="_blank" rel="noopener">Vernon</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> Keeping <code>Order.total</code> and item currencies consistent inside <code>Order</code> immediately, while creating a <code>Shipment</code> happens separately after placement.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="reference-by-identity">
+        <div class="glossary-term">
+          <h2>Reference by Identity</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a></span>
+        </div>
+        <p>
+          Linking one Aggregate to another solely via its unique identifier (such as <code>customerId</code> or <code>sku</code>) instead of holding direct object references, keeping Aggregates small and decoupled.
+          <a class="cite" href="https://www.dddcommunity.org/library/vernon_2011/" target="_blank" rel="noopener">Vernon</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Order</code> stores <code>customerId: string</code> and <code>LineItem</code> stores <code>sku: string</code> rather than embedding full <code>Customer</code> or <code>BookListing</code> objects.
+        </div>
+      </article>
     </section>
 
     <footer class="lesson-footer">
-      <span><a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a> · <a href="../lessons/0002-value-objects.html">Lesson 02</a> · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a></span>
+      <span><a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a> · <a href="../lessons/0002-value-objects.html">Lesson 02</a> · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a> · <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a></span>
       <span>PageTurn DDD Workspace · Printable Reference</span>
     </footer>
   </main>
