@@ -72,5 +72,13 @@ describe("PageTurn Aggregates", () => {
       assert.equal(order.status, "Cancelled");
       assert.throws(() => order.cancel(), /already cancelled/);
     });
+
+    it("enforces maximum total quantity", () => {
+      const order = Order.createDraft("ORD-504", "CUST-42", "USD");
+      for (let i = 0; i < 20; i++) {
+        order.addItem(`BK-${i}`, Money.of(100, "USD"), 1);
+      }
+      assert.throws(() => order.addItem("BK-999", Money.of(100, "USD"), 1), /exceed the maximum total quantity of 20/);
+    });
   });
 });

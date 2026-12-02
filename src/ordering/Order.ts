@@ -1,5 +1,7 @@
 import { type Currency, Money } from "./Money.ts";
 import { LineItem } from "./LineItem.ts";
+import { type DomainEvent } from "../shared/DomainEvent.ts";
+import { type OrderPlaced } from "./events.ts";
 
 export type OrderStatus = "Draft" | "Placed" | "Cancelled";
 
@@ -17,6 +19,9 @@ export class Order {
   readonly currency: Currency;
   private _status: OrderStatus;
   private readonly _items: Map<string, LineItem>;
+  private _domainEvents: DomainEvent[];
+
+  static readonly MAX_TOTAL_QUANTITY = 20;
 
   private constructor(id: string, customerId: string, currency: Currency) {
     this.id = id;
@@ -24,6 +29,7 @@ export class Order {
     this.currency = currency;
     this._status = "Draft";
     this._items = new Map();
+    this._domainEvents = [];
   }
 
   static createDraft(id: string, customerId: string, currency: Currency): Order {
@@ -76,6 +82,9 @@ export class Order {
     }
 
     const incoming = LineItem.create(sku, unitPrice, quantity);
+    if (this.totalQuantity + incoming.quantity > Order.MAX_TOTAL_QUANTITY) {
+      throw new Error(`Adding ${quantity} items would exceed the maximum total quantity of ${Order.MAX_TOTAL_QUANTITY} for order ${this.id}.`);
+    }
     const existing = this._items.get(incoming.sku);
 
     if (existing) {
@@ -104,6 +113,32 @@ export class Order {
       throw new Error(`Cannot place empty order ${this.id}.`);
     }
     this._status = "Placed";
+
+    const items = Object.freeze(
+      Array.from(this._items.values()).map((item) =>
+        Object.freeze({ sku: item.sku, quantity: item.quantity })
+      )
+    );
+    const event: OrderPlaced = Object.freeze({
+      eventName: "OrderPlaced",
+      occurredAt: new Date(),
+      orderId: this.id,
+      customerId: this.customerId,
+      items,
+      totalCents: this.total.cents,
+      currency: this.currency,
+    });
+    this._domainEvents.push(event);
+  }
+
+  /**
+   * Returns all Domain Events recorded since the last pull and clears the queue.
+   * Keeps the Aggregate pure: callers publish events after state changes succeed.
+   */
+  pullDomainEvents(): readonly DomainEvent[] {
+    const events = Object.freeze([...this._domainEvents]);
+    this._domainEvents = [];
+    return events;
   }
 
   cancel(): void {

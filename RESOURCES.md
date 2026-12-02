@@ -18,6 +18,10 @@
   Concise definition of Aggregates, Aggregate Roots, and treating a cluster of objects (like Order and LineItems) as a single consistency unit. Use for: Lesson 04 and Aggregate Root boundaries.
 - [Essay Series: "Effective Aggregate Design" by Vaughn Vernon](https://www.dddcommunity.org/library/vernon_2011/)
   Classic 3-part guide to the four rules of Aggregate boundaries and invariants. Use for: designing small, consistent Aggregates in later lessons.
+- [Pattern Draft: "Domain Event" by Martin Fowler](https://martinfowler.com/eaaDev/DomainEvent.html)
+  Canonical pattern description of capturing something interesting that happened in the domain as an immutable event object. Use for: Lesson 05 and designing past-tense Domain Events.
+- [Article: "What do you mean by 'Event-Driven'?" by Martin Fowler](https://martinfowler.com/articles/201701-event-driven.html)
+  Clarifies Event Notification vs. Event-Carried State Transfer vs. Event Sourcing so teams don't conflate them. Use for: Lesson 05 and deciding what payload a Domain Event should carry.
 - [Guide & Repo: DDD with TypeScript by Khalil Stemmler](https://khalilstemmler.com/) ([GitHub: stemmlerjs/ddd-forum](https://github.com/stemmlerjs/ddd-forum))
   Practical TypeScript implementations of Entities, Value Objects, Aggregates, and Domain Events. Use for: seeing idiomatic TypeScript patterns (while skipping its Express/ORM infrastructure).
 - [Toolkit: DDD Crew on GitHub](https://github.com/ddd-crew)

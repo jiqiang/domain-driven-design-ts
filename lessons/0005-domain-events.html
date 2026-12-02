@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 05: Domain Events &amp; Cross-Context Coordination — PageTurn DDD</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <nav class="course-nav" aria-label="Course navigation">
+    <span class="course-nav-brand">PageTurn · DDD in TypeScript</span>
+    <div class="course-nav-links">
+      <a href="./0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a>
+      <a href="./0002-value-objects.html">Lesson 02</a>
+      <a href="./0003-entities-and-identity.html">Lesson 03</a>
+      <a href="./0004-aggregates-and-invariants.html">Lesson 04</a>
+      <a href="./0005-domain-events.html" aria-current="page">Lesson 05</a>
+      <a href="../reference/glossary.html">Glossary</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="lesson-header">
+      <div class="eyebrow">
+        <span>Lesson 05 · Tactical &amp; Strategic Bridge</span>
+        <span class="eyebrow-meta">~7 min</span>
+      </div>
+      <h1>Domain Events &amp; Cross-Context Coordination</h1>
+      <p class="subtitle">
+        Recording past-tense business facts inside an Aggregate so Ordering can notify Shipping without ever importing it.
+      </p>
+    </header>
+
+    <section class="mission-box" aria-label="Mission connection">
+      <span class="box-label">Our Project &amp; Your Win Today</span>
+      <p>
+        In Lesson 04, we kept <code>Order</code> small by refusing to embed <code>Shipment</code> inside it. That left an open question: when a customer places an <code>Order</code> in <code>src/ordering/</code>, how does <code>src/shipping/</code> know to prepare a parcel—without re-coupling the two Bounded Contexts?
+      </p>
+      <p style="margin-bottom: 0;">
+        <strong>Today's win:</strong> Record an immutable <code>OrderPlaced</code> <a href="../reference/glossary.html#domain-event">Domain Event</a> inside <code>Order.place()</code> and wire <code>Ordering → Shipping</code> through a tiny <a href="../reference/glossary.html#event-bus">InMemoryEventBus</a> with zero cross-context imports.
+      </p>
+    </section>
+
+    <section>
+      <h2>1. Events Are Immutable Past-Tense Facts</h2>
+      <p>
+        Eric Evans defines a <a href="../reference/glossary.html#domain-event">Domain Event</a> as <em>"a full-fledged part of the domain model, a representation of something that happened in the domain."</em>
+        <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans: DDD Reference</a>
+        <a class="cite" href="https://martinfowler.com/eaaDev/DomainEvent.html" target="_blank" rel="noopener">Fowler: Domain Event</a>
+      </p>
+      <p>
+        Unlike a <em>command</em> (an imperative request like <code>placeOrder</code> that can still be rejected), a Domain Event is a <strong>closed historical fact</strong>. That gives it three strict rules:
+      </p>
+      <ul>
+        <li><strong>Past-tense Ubiquitous Language:</strong> Name it <code>OrderPlaced</code> or <code>ShipmentDispatched</code>—never <code>CreateShipment</code>. Ordering announces what happened; it does not command Shipping.</li>
+        <li><strong>Immutable &amp; plain data:</strong> Freeze the event and carry only plain facts (<code>orderId</code>, <code>items</code>, <code>totalCents</code>, <code>currency</code>, <code>occurredAt</code>)—never pass live <code>Order</code> or <code>LineItem</code> instances across a context boundary.</li>
+        <li><strong>Collect, then publish:</strong> The Aggregate records events in a private queue during its state transition, and callers pull and publish them <em>after</em> the transition succeeds—keeping the Aggregate pure and free of bus dependencies.</li>
+      </ul>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <div class="bad-header">Before · Direct Cross-Context Coupling</div>
+          <div class="code-block">
+            <pre><code>// Inside src/ordering/Order.ts:
+import { Shipment } from "../shipping/Shipment.ts";
+
+place(): void {
+  this._status = "Placed";
+  // Ordering now owns Shipping's workflow!
+  Shipment.prepare(`SHP-${this.id}`, this.id);
+}</code></pre>
+          </div>
+        </div>
+
+        <div class="compare-card">
+          <div class="good-header">After · Past-Tense Event + Pull</div>
+          <div class="code-block">
+            <pre><code>// Inside src/ordering/Order.ts (zero Shipping imports):
+place(): void {
+  this._status = "Placed";
+  this._domainEvents.push(Object.freeze({
+    eventName: "OrderPlaced",
+    occurredAt: new Date(),
+    orderId: this.id, ...
+  }));
+}</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Wiring Eventual Consistency in Plain TypeScript</h2>
+      <p>
+        Instead of forcing <code>Order</code> and <code>Shipment</code> into one synchronous transaction, we use <a href="../reference/glossary.html#eventual-consistency">Eventual Consistency</a>: <code>Order.place()</code> finishes first, then the caller drains <code>order.pullDomainEvents()</code> into our <a href="../src/shared/EventBus.ts">InMemoryEventBus</a>.
+        <a class="cite" href="https://martinfowler.com/articles/201701-event-driven.html" target="_blank" rel="noopener">Fowler: Event-Driven</a>
+      </p>
+      <p>
+        Notice a subtle TypeScript superpower in <a href="../src/shipping/OrderPlacedHandler.ts">src/shipping/OrderPlacedHandler.ts</a>: because TypeScript uses <em>structural typing</em>, Shipping defines its own tiny <code>OrderPlacedNotification</code> interface with only <code>eventName</code> and <code>orderId</code>—so <code>src/shipping/</code> never imports a single file from <code>src/ordering/</code>!
+      </p>
+
+      <div class="code-block">
+        <div class="code-label">src/shipping/OrderPlacedHandler.ts + src/domain-events.test.ts — Live in This Workspace</div>
+        <pre><code>// Shipping declares only the fields it cares about (zero imports from src/ordering/):
+export interface OrderPlacedNotification extends DomainEvent {
+  readonly eventName: "OrderPlaced";
+  readonly orderId: string;
+}
+
+export function createOrderPlacedHandler(
+  onShipmentPrepared: (shipment: Shipment) => void
+): (event: OrderPlacedNotification) => void {
+  return (event) => {
+    const shipment = Shipment.prepare(`SHP-${event.orderId}`, event.orderId);
+    onShipmentPrepared(shipment);
+  };
+}
+
+// Application boundary wires publisher and subscriber together:
+bus.subscribe&lt;OrderPlacedNotification&gt;("OrderPlaced", createOrderPlacedHandler(...));
+order.place();
+bus.publishAll(order.pullDomainEvents());</code></pre>
+      </div>
+
+      <p>
+        Inspect the full implementation across <a href="../src/shared/DomainEvent.ts">src/shared/DomainEvent.ts</a>, <a href="../src/shared/EventBus.ts">src/shared/EventBus.ts</a>, <a href="../src/ordering/events.ts">src/ordering/events.ts</a>, <a href="../src/ordering/Order.ts">src/ordering/Order.ts</a>, and <a href="../src/domain-events.test.ts">src/domain-events.test.ts</a>.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Practice: Quick Check</h2>
+      <p>
+        Check your understanding of Domain Event naming, collect-and-pull, and cross-context decoupling.
+      </p>
+
+      <div class="quiz">
+        <div class="quiz-question" data-answer="C">
+          <div class="quiz-prompt">
+            1. Why should a Domain Event be named <code>OrderPlaced</code> (past tense) instead of <code>PlaceOrder</code> or <code>CreateShipment</code>?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="TypeScript has no naming-tense requirement; past tense is a DDD modeling discipline, not a compiler rule.">
+              <span class="quiz-option-key">A.</span>
+              <span>Because TypeScript interfaces require past tense names to compile without errors.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Events announce what happened—they never command downstream contexts on which method to invoke.">
+              <span class="quiz-option-key">B.</span>
+              <span>Because events instruct downstream services exactly which internal method to invoke.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Correct! A Domain Event captures an immutable historical fact in Ubiquitous Language, leaving each subscriber free to decide how to react.">
+              <span class="quiz-option-key">C.</span>
+              <span>Because events record immutable business facts that already happened in Ordering.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Commands (like order.place()) are how callers ask an Aggregate to change state; events are what the Aggregate records afterward.">
+              <span class="quiz-option-key">D.</span>
+              <span>Because commands are forbidden whenever an Aggregate changes its internal status.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="A">
+          <div class="quiz-prompt">
+            2. Why does <code>Order.place()</code> collect <code>OrderPlaced</code> internally and expose <code>pullDomainEvents()</code> instead of calling <code>eventBus.publish(...)</code> directly inside <code>Order</code>?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Correct! Collecting and pulling keeps Order free of infrastructure dependencies and guarantees events are only published after state transitions succeed.">
+              <span class="quiz-option-key">A.</span>
+              <span>To keep Order pure and publish only after state transitions succeed.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Shipping should never mutate Order's items; each Aggregate protects its own consistency boundary.">
+              <span class="quiz-option-key">B.</span>
+              <span>To allow Shipping handlers to mutate Order items before placement finishes.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="The opposite is true—pullDomainEvents() makes unit testing trivial because you can assert recorded events without mocking a bus.">
+              <span class="quiz-option-key">C.</span>
+              <span>To prevent unit tests from inspecting which events an Aggregate recorded.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="pullDomainEvents() clears the queue specifically so events are NOT published twice.">
+              <span class="quiz-option-key">D.</span>
+              <span>To ensure every Domain Event gets published twice for extra reliability.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="D">
+          <div class="quiz-prompt">
+            3. In PageTurn, <code>OrderPlaced</code> carries plain data (<code>orderId</code>, <code>totalCents</code>, <code>currency</code>, <code>{ sku, quantity }</code>) instead of embedding live <code>Order</code> and <code>LineItem</code> class instances. Why?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="JavaScript callbacks can accept any object; this is an architectural boundary decision, not a language limitation.">
+              <span class="quiz-option-key">A.</span>
+              <span>Because JavaScript objects cannot be passed as arguments to callback functions.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Shipping must never touch Ordering's private internals—that would collapse the Bounded Context boundary.">
+              <span class="quiz-option-key">B.</span>
+              <span>Because Shipping needs direct access to private fields inside Ordering classes.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Identifiers like orderId and numbers like totalCents are exactly what Domain Events should carry.">
+              <span class="quiz-option-key">C.</span>
+              <span>Because Domain Events must never contain any identifiers or numeric fields.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Correct! Plain, frozen data lets downstream contexts react without importing Ordering's internal classes or risking accidental mutation.">
+              <span class="quiz-option-key">D.</span>
+              <span>Because plain immutable facts prevent downstream contexts from coupling to Ordering.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-question" data-answer="B">
+          <div class="quiz-prompt">
+            4. PageTurn adds a new <strong>Loyalty</strong> context that awards points whenever an <code>Order</code> is placed. With our Domain Event setup, what needs to change inside <code>src/ordering/Order.ts</code>?
+          </div>
+          <div class="quiz-options">
+            <button type="button" class="quiz-option" data-choice="A" data-feedback="Importing Loyalty into Order would couple Ordering to a brand-new context—the exact problem Domain Events solve.">
+              <span class="quiz-option-key">A.</span>
+              <span>Import Loyalty into Order and award points inside place method.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="B" data-feedback="Correct! Because Ordering already publishes OrderPlaced, any number of new contexts can subscribe without touching Order at all.">
+              <span class="quiz-option-key">B.</span>
+              <span>Nothing changes in Order because Loyalty subscribes to OrderPlaced independently.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="C" data-feedback="Loyalty points belong to the Loyalty context, not inside Ordering's Order Aggregate.">
+              <span class="quiz-option-key">C.</span>
+              <span>Add a loyaltyPoints field to Order and recalculate on addItem.</span>
+            </button>
+            <button type="button" class="quiz-option" data-choice="D" data-feedback="Loyalty and Shipping are separate Bounded Contexts with independent subscribers on the EventBus.">
+              <span class="quiz-option-key">D.</span>
+              <span>Move Loyalty inside Shipping so both contexts share one handler.</span>
+            </button>
+          </div>
+          <div class="quiz-feedback" aria-live="polite"></div>
+        </div>
+
+        <div class="quiz-controls">
+          <span class="quiz-summary" aria-live="polite"></span>
+          <button type="button" class="quiz-reset">Reset Quiz</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Hands-On Practice: Propagate <code>OrderCancelled</code> to Shipping</h2>
+      <div class="recall-box">
+        <p>
+          Connect your work from Lessons 03, 04, and 05! Define an immutable <code>OrderCancelled</code> event in <a href="../src/ordering/events.ts">src/ordering/events.ts</a> (<code>eventName: "OrderCancelled"</code>, <code>orderId</code>, <code>occurredAt</code>), record it inside <code>Order.cancel()</code> in <a href="../src/ordering/Order.ts">src/ordering/Order.ts</a>, and add a test in <a href="../src/domain-events.test.ts">src/domain-events.test.ts</a> where a Shipping subscriber reacts to <code>OrderCancelled</code> by calling <code>shipment.cancel("Order cancelled")</code> on the matching Shipment. Code it first, then click <em>Reveal</em> to compare.
+        </p>
+        <button
+          type="button"
+          class="recall-toggle"
+          aria-expanded="false"
+          data-show-label="Reveal Worked Solution"
+          data-hide-label="Hide Worked Solution"
+        >
+          Reveal Worked Solution
+        </button>
+
+        <div class="recall-answer" hidden>
+          <div class="code-block">
+            <div class="code-label">src/ordering/events.ts + src/ordering/Order.ts</div>
+            <pre><code>// src/ordering/events.ts
+export interface OrderCancelled extends DomainEvent {
+  readonly eventName: "OrderCancelled";
+  readonly orderId: string;
+}
+
+// Inside Order.cancel() in src/ordering/Order.ts:
+cancel(): void {
+  if (this._status === "Cancelled") {
+    throw new Error(`Order ${this.id} is already cancelled.`);
+  }
+  this._status = "Cancelled";
+  const event: OrderCancelled = Object.freeze({
+    eventName: "OrderCancelled",
+    occurredAt: new Date(),
+    orderId: this.id,
+  });
+  this._domainEvents.push(event);
+}</code></pre>
+          </div>
+          <p style="margin-bottom: 0;">
+            Notice how cleanly your Lesson 03 <code>Shipment.cancel(reason)</code> guard composes with this: if the parcel was already dispatched, Shipping's own invariant rejects the cancellation without Ordering ever needing to know Shipping's rules!
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="primary-source" aria-label="Recommended primary sources">
+      <span class="box-label">Recommended Primary Sources</span>
+      <ul>
+        <li>
+          <a href="https://martinfowler.com/eaaDev/DomainEvent.html" target="_blank" rel="noopener">Domain Event</a> by Martin Fowler (~4 min read) — concise pattern definition of capturing domain occurrences as immutable objects.
+        </li>
+        <li>
+          <a href="https://martinfowler.com/articles/201701-event-driven.html" target="_blank" rel="noopener">What do you mean by "Event-Driven"?</a> by Martin Fowler (~10 min read) — clarifies Event Notification vs. Event-Carried State Transfer vs. Event Sourcing.
+        </li>
+        <li>
+          <a href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Domain-Driven Design Reference (PDF)</a> by Eric Evans — Domain Events section for the canonical DDD definition.
+        </li>
+      </ul>
+    </section>
+
+    <section class="teacher-note" aria-label="What is next and teacher reminder">
+      <span class="box-label">What's Next &amp; Ask Your Teacher</span>
+      <p>
+        <strong>Next in Lesson 06:</strong> <em>Repositories &amp; Application Services</em>—loading and saving Aggregate Roots (<code>OrderRepository</code>, <code>ShipmentRepository</code>) in plain in-memory TypeScript and orchestrating use cases cleanly at the application boundary.
+      </p>
+      <p style="margin-bottom: 0;">
+        Want me to review your <code>OrderCancelled</code> implementation and tests, or talk through when to put more vs. less data inside a Domain Event payload? Ask right here anytime!
+      </p>
+    </section>
+
+    <footer class="lesson-footer">
+      <span><a href="./0004-aggregates-and-invariants.html">← Lesson 04</a></span>
+      <span><a href="../reference/glossary.html">Open DDD Glossary →</a></span>
+    </footer>
+  </main>
+</body>
+</html>

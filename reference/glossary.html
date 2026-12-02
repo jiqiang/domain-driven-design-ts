@@ -14,6 +14,7 @@
       <a href="../lessons/0002-value-objects.html">Lesson 02</a>
       <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a>
       <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a>
+      <a href="../lessons/0005-domain-events.html">Lesson 05</a>
       <a href="./glossary.html" aria-current="page">Glossary</a>
     </div>
   </nav>
@@ -281,10 +282,54 @@
           <strong>PageTurn example:</strong> <code>Order</code> stores <code>customerId: string</code> and <code>LineItem</code> stores <code>sku: string</code> rather than embedding full <code>Customer</code> or <code>BookListing</code> objects.
         </div>
       </article>
+
+      <article class="glossary-entry" id="domain-event">
+        <div class="glossary-term">
+          <h2>Domain Event</h2>
+          <span class="glossary-tag">Tactical · <a href="../lessons/0005-domain-events.html">Lesson 05</a></span>
+        </div>
+        <p>
+          An immutable record of something significant that already happened in the domain, named in the past tense and carrying the essential facts other parts of the system need to react to.
+          <a class="cite" href="https://domainlanguage.com/ddd/reference/" target="_blank" rel="noopener">Evans</a>
+          <a class="cite" href="https://martinfowler.com/eaaDev/DomainEvent.html" target="_blank" rel="noopener">Fowler</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>OrderPlaced</code> recorded inside <code>Order.place()</code> with <code>orderId</code>, <code>customerId</code>, <code>items</code>, <code>totalCents</code>, <code>currency</code>, and <code>occurredAt</code>.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="eventual-consistency">
+        <div class="glossary-term">
+          <h2>Eventual Consistency</h2>
+          <span class="glossary-tag">Strategic &amp; Tactical · <a href="../lessons/0005-domain-events.html">Lesson 05</a></span>
+        </div>
+        <p>
+          Coordinating changes across separate Aggregates or Bounded Contexts asynchronously via Domain Events rather than forcing them into one synchronous transaction.
+          <a class="cite" href="https://www.dddcommunity.org/library/vernon_2011/" target="_blank" rel="noopener">Vernon</a>
+          <a class="cite" href="https://martinfowler.com/articles/201701-event-driven.html" target="_blank" rel="noopener">Fowler</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>Order.place()</code> succeeds first and records <code>OrderPlaced</code>; Shipping's handler then prepares a <code>Shipment</code> independently.
+        </div>
+      </article>
+
+      <article class="glossary-entry" id="event-bus">
+        <div class="glossary-term">
+          <h2>Event Bus (Pub/Sub)</h2>
+          <span class="glossary-tag">Coordination · <a href="../lessons/0005-domain-events.html">Lesson 05</a></span>
+        </div>
+        <p>
+          A lightweight dispatcher that routes published Domain Events to interested subscribers so publishers never need to know—or import—the contexts that react to their events.
+          <a class="cite" href="https://martinfowler.com/articles/201701-event-driven.html" target="_blank" rel="noopener">Fowler</a>
+        </p>
+        <div class="glossary-example">
+          <strong>PageTurn example:</strong> <code>InMemoryEventBus</code> in <code>src/shared/EventBus.ts</code> delivering <code>OrderPlaced</code> to Shipping's <code>createOrderPlacedHandler</code>.
+        </div>
+      </article>
     </section>
 
     <footer class="lesson-footer">
-      <span><a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a> · <a href="../lessons/0002-value-objects.html">Lesson 02</a> · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a> · <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a></span>
+      <span><a href="../lessons/0001-ubiquitous-language-and-bounded-contexts.html">Lesson 01</a> · <a href="../lessons/0002-value-objects.html">Lesson 02</a> · <a href="../lessons/0003-entities-and-identity.html">Lesson 03</a> · <a href="../lessons/0004-aggregates-and-invariants.html">Lesson 04</a> · <a href="../lessons/0005-domain-events.html">Lesson 05</a></span>
       <span>PageTurn DDD Workspace · Printable Reference</span>
     </footer>
   </main>
